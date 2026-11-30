@@ -99,7 +99,7 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./ui:/usr/share/nginx/html:ro
-    ports: ["8080:80"]
+    ports: ["8081:80"]
     depends_on: [secondary-api, core-api]
 
 volumes:
