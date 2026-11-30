@@ -1,5 +1,10 @@
 node_modules/
 __pycache__/
 *.pyc
-.env
 *.db
+.env
+
+# The two .env files below are deliberately committed: they are part of the
+# CI/CD secrets-in-source finding. Every value in them is a decoy.
+!core-api/.env
+!secondary-api/.env

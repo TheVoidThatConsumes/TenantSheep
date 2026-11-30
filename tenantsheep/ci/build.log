@@ -1,0 +1,14 @@
+# DECOY build log. All values are fake.
+[build] Checking out commit 9721c2f
+[build] docker build --build-arg AWS_ACCESS_KEY_ID=AKIA-DECOY-NOT-REAL-00000001 \
+                    --build-arg AWS_SECRET_ACCESS_KEY=decoy/tenantsheep/build/0000000000000001
+[build] Step 3/7 : ENV JWT_SECRET=tenantsheep-distro-secret-change-me
+[build] Step 4/7 : COPY credentials /app/credentials
+[build] Step 5/7 : RUN env | sort
+AWS_ACCESS_KEY_ID=AKIA-DECOY-NOT-REAL-00000001
+AWS_SECRET_ACCESS_KEY=decoy/tenantsheep/build/0000000000000001
+JWT_SECRET=tenantsheep-distro-secret-change-me
+MINIO_SECRET_KEY=tenantsheep123
+[build] Step 6/7 : docker push tenantsheep/distribute:latest
+[build] WARNING: image scanning is disabled for repository tenantsheep/distribute
+[build] Finished. No digest pinning - consumers pull :latest.

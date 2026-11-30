@@ -1,0 +1,19 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PublicReadSharedPrefix",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::tenantsheep-assets/*"
+    },
+    {
+      "Sid": "NoTenantPrefixCondition",
+      "Effect": "Allow",
+      "Principal": {"AWS": "*"},
+      "Action": ["s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::tenantsheep-assets/*"
+    }
+  ]
+}

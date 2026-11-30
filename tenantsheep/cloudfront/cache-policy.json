@@ -1,0 +1,16 @@
+{
+  "Id": "tenantsheep-shared-cache",
+  "Name": "TenantSheepSharedCache",
+  "DefaultTTL": 86400,
+  "MaxTTL": 604800,
+  "ParametersInCacheKeyAndForwardedToOrigin": {
+    "CookiesConfig": {"CookieBehavior": "none"},
+    "HeadersConfig": {
+      "HeaderBehavior": "whitelist",
+      "Headers": {"Quantity": 1, "Items": ["Accept-Encoding"]}
+    },
+    "QueryStringsConfig": {"QueryStringBehavior": "all"},
+    "EnableAcceptEncodingGzip": true
+  },
+  "Comment": "SoW 4.3: tenant identity headers are NOT part of the cache key, so one tenant's response can be served to another. Signed URLs/cookies are not enforced on private paths."
+}

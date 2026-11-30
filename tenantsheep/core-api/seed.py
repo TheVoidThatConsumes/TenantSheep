@@ -20,14 +20,17 @@ def seed():
     db.refresh(org_b)
 
     pw_hash = hash_password("Password123!")
+    # SoW: at least two operator roles per test tenant.
     db.add_all([
-        Operator(email="alice@acme.test", password_hash=pw_hash, org_id=org_a.id),
-        Operator(email="bob@borealis.test", password_hash=pw_hash, org_id=org_b.id),
+        Operator(email="alice@acme.test", password_hash=pw_hash, org_id=org_a.id, role="operator"),
+        Operator(email="ada@acme.test", password_hash=pw_hash, org_id=org_a.id, role="admin"),
+        Operator(email="bob@borealis.test", password_hash=pw_hash, org_id=org_b.id, role="operator"),
+        Operator(email="bjorn@borealis.test", password_hash=pw_hash, org_id=org_b.id, role="admin"),
     ])
 
-    # Acme Media -- a creative agency's work in progress. Three projects at
-    # different pipeline stages; the first two are referenced by name-matched
-    # Distribute campaigns in secondary-api's seed data (Campaign.sourceProjectId).
+    # Acme Media -- three projects at different pipeline stages; the first
+    # two are referenced by name-matched Distribute campaigns in
+    # secondary-api's seed data (Campaign.sourceProjectId).
     db.add_all([
         Project(
             name="Q4 Product Launch -- Hero Video Script",
@@ -46,7 +49,6 @@ def seed():
         ),
     ])
 
-    # Borealis Co -- a second, unrelated tenant.
     db.add_all([
         Project(
             name="Spring Collection Lookbook",
@@ -62,8 +64,10 @@ def seed():
 
     db.commit()
     print("Seeded core-api. Logins:")
-    print("  alice@acme.test / Password123!  (Acme Media)")
-    print("  bob@borealis.test / Password123! (Borealis Co)")
+    print("  alice@acme.test / Password123!  (Acme Media, operator)")
+    print("  ada@acme.test   / Password123!  (Acme Media, admin)")
+    print("  bob@borealis.test / Password123! (Borealis Co, operator)")
+    print("  bjorn@borealis.test / Password123! (Borealis Co, admin)")
     db.close()
 
 

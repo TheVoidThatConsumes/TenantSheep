@@ -1,6 +1,6 @@
 import os
 import time
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker, declarative_base
 
@@ -22,17 +22,23 @@ def get_db():
         db.close()
 
 
+def set_tenant_context(db, org_id: int) -> None:
+    """What a DB-layer RLS posture would need on every request.
+
+    rls.sql installs the policy; this helper is intentionally NEVER called by
+    the application, which is why RLS is not actually enforced. See the
+    structural tenant-isolation challenge.
+    """
+    db.execute(text("SET app.current_org_id = :oid"), {"oid": org_id})
+
+
 def wait_for_db(retries: int = 30, delay: float = 1.0) -> None:
     """Block until Postgres accepts connections, or give up.
 
-    `docker-compose`'s `depends_on` only waits for the postgres *container*
-    to start, not for the database inside it to be ready to accept
-    connections -- on a cold `docker compose up` those can be several
-    seconds apart. Without this, create_all() below can run against a
-    connection that's refused, raise an unhandled OperationalError, and
-    crash the whole process before uvicorn ever binds a port. Since
-    compose's default restart policy is "no", the container then just
-    stays dead until someone notices and restarts it by hand.
+    docker-compose's depends_on only waits for the postgres *container* to
+    start, not for the database inside it to accept connections -- on a cold
+    `docker compose up` those can be several seconds apart. Without this,
+    create_all() can run against a refused connection and crash uvicorn.
     """
     for attempt in range(1, retries + 1):
         try:

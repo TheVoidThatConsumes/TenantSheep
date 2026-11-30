@@ -1,0 +1,20 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EveryoneCanPull",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": ["ecr:GetDownloadUrlForLayer", "ecr:BatchGetImage", "ecr:BatchCheckLayerAvailability"]
+    },
+    {
+      "Sid": "NoScanOnPush",
+      "Effect": "Allow",
+      "Principal": {"AWS": "arn:aws:iam::000000000000:root"},
+      "Action": "ecr:DescribeImageScanFindings",
+      "Resource": "arn:aws:ecr:us-east-1:000000000000:repository/tenantsheep/distribute"
+    }
+  ],
+  "imageScanningConfiguration": {"scanOnPush": false},
+  "note": "SoW 4.3: scanning off, :latest mutable tag, secrets baked at build time (see ci/build.log)."
+}

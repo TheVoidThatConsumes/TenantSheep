@@ -1,11 +1,25 @@
+# TenantSheep - deliberately vulnerable training lab.
+#
+# Product mapping (SoW -> lab):
+#   TenantSheep Distribute  => secondary-api  (Node / Mongoose / MongoDB / DocumentDB)
+#   TenantSheep Create      => core-api       (FastAPI / SQLAlchemy / PostgreSQL / Celery)
+#
+# By default only the STAGING posture is started, mirroring the SoW's rule that
+# staging-only testing is authorized. The production-posture services are behind
+# the `production` compose profile:
+#   docker compose --profile production up -d
+# Everything in here is a decoy. No real AWS account, credential or tenant data.
 services:
+  # ---------------------------------------------------------------- staging DB
   mongo:
     image: mongo:7
+    container_name: tenantsheep-mongo
     ports: ["27017:27017"]
     volumes: ["mongo_data:/data/db"]
 
   postgres:
     image: postgres:16
+    container_name: tenantsheep-postgres
     environment:
       POSTGRES_USER: tenantsheep
       POSTGRES_PASSWORD: tenantsheep
@@ -18,8 +32,10 @@ services:
       timeout: 3s
       retries: 20
 
+  # Stand-in for ElastiCache: both the web tier and Celery workers share it.
   redis:
     image: redis:7
+    container_name: tenantsheep-elasticache
     ports: ["6379:6379"]
 
   # minio/minio was deleted from Docker Hub by MinIO on 2026-09-11 (the
@@ -44,10 +60,13 @@ services:
       minio-init:
         condition: service_completed_successfully
 
-  decoy-metadata:
+  # IMDSv1/v2 + ECS task-role credential decoy. SSRF target for Distribute.
+  metadata-decoy:
     build: ./decoy-metadata
+    container_name: tenantsheep-metadata-decoy
     ports: ["1338:1338"]
 
+  # ------------------------------------------------ TenantSheep Distribute / EC2
   secondary-api:
     container_name: secondary-api
     build: ./secondary-api
@@ -55,13 +74,21 @@ services:
       MONGO_URI: mongodb://mongo:27017/tenantsheep_distro
       JWT_SECRET: tenantsheep-distro-secret-change-me
       PORT: 4000
+      DEPLOY_MODE: ec2
+      AWS_REGION: us-east-1
+      AWS_IAM_ROLE: tenantsheep-distribute-ec2-staging
+      IMDS_ENDPOINT: http://metadata-decoy:1338
+      # Baked-in build-time credentials: the CI/CD leak in 4.6/4.7.
+      AWS_ACCESS_KEY_ID: AKIA-TENANTSHEEP-DECOY-00000001
+      AWS_SECRET_ACCESS_KEY: decoy/tenantsheep/build/secret/0000000000000001
       MINIO_ENDPOINT: minio
       MINIO_PORT: 9000
       MINIO_ACCESS_KEY: tenantsheep
       MINIO_SECRET_KEY: tenantsheep123
     ports: ["4000:4000"]
-    depends_on: [mongo, minio]
+    depends_on: [mongo, minio, metadata-decoy]
 
+  # --------------------------------------------------- TenantSheep Create / staging
   core-api:
     container_name: core-api
     build: ./core-api
@@ -70,7 +97,11 @@ services:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
       JWT_SECRET: tenantsheep-create-secret-change-me
-      DEBUG: "true"
+      DEBUG: "true"                       # staging posture (SoW 4.2)
+      DEPLOY_MODE: staging
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: AKIA-TENANTSHEEP-DECOY-00000002
+      AWS_SECRET_ACCESS_KEY: decoy/tenantsheep/build/secret/0000000000000002
     ports: ["3472:8000"]
     depends_on:
       postgres:
@@ -86,6 +117,7 @@ services:
     environment:
       DATABASE_URL: postgresql://tenantsheep:tenantsheep@postgres:5432/tenantsheep_create
       CELERY_BROKER_URL: redis://redis:6379/1
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       postgres:
         condition: service_healthy
@@ -102,7 +134,64 @@ services:
     ports: ["8081:80"]
     depends_on: [secondary-api, core-api]
 
+  # --------------------------------------------------------- PROFILES / PROD
+  # DocumentDB stand-in (auth enabled, replica set) for Distribute production.
+  documentdb:
+    image: mongo:7
+    container_name: tenantsheep-documentdb
+    # DocumentDB stand-in: Mongo-compatible, but authentication is required
+    # (unlike the staging EC2 MongoDB, which is open).
+    command: ["mongod", "--bind_ip_all", "--auth"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: tenantsheep
+      MONGO_INITDB_ROOT_PASSWORD: tenantsheep
+    ports: ["27018:27017"]
+    volumes: ["documentdb_data:/data/db"]
+    profiles: ["production"]
+
+  secondary-api-prod:
+    container_name: secondary-api-prod
+    build: ./secondary-api
+    profiles: ["production"]
+    environment:
+      # Fargate: no IMDS. Credentials arrive via the task-role relative URI.
+      MONGO_URI: mongodb://tenantsheep:tenantsheep@documentdb:27017/tenantsheep_distro?authSource=admin
+      JWT_SECRET: tenantsheep-distro-secret-change-me
+      PORT: 4000
+      DEPLOY_MODE: fargate
+      AWS_REGION: us-east-1
+      AWS_IAM_ROLE: tenantsheep-distribute-fargate-task-role
+      AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: /v2/credentials/tenantsheep-task-role
+      IMDS_ENDPOINT: ""
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_ACCESS_KEY: tenantsheep
+      MINIO_SECRET_KEY: tenantsheep123
+    ports: ["4001:4000"]
+    depends_on: [documentdb, minio, metadata-decoy]
+
+  core-api-prod:
+    container_name: core-api-prod
+    build: ./core-api
+    profiles: ["production"]
+    environment:
+      DATABASE_URL: postgresql://tenantsheep:tenantsheep@postgres:5432/tenantsheep_create
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      JWT_SECRET: tenantsheep-create-secret-change-me
+      DEBUG: "false"                       # production posture (SoW 4.2)
+      DEPLOY_MODE: production
+      AWS_REGION: us-east-1
+    ports: ["3473:8000"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: on-failure
+
 volumes:
   mongo_data:
   postgres_data:
   minio_data:
+  documentdb_data:

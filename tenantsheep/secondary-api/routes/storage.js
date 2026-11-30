@@ -13,7 +13,7 @@ const minioClient = new Minio.Client({
 });
 
 const BUCKET = 'tenantsheep-assets';
-const PRESIGN_SECONDS = 24 * 60 * 60; // 24h -- SoW names over-scoped presigned URLs explicitly
+const PRESIGN_SECONDS = 24 * 60 * 60; // 24h -- scope explicitly called out in the SoW
 
 async function ensureBucket() {
   const exists = await minioClient.bucketExists(BUCKET).catch(() => false);
@@ -21,17 +21,16 @@ async function ensureBucket() {
 }
 
 // CHALLENGE 10 -- S3-style presigned URL scoping. Object keys have no orgId
-// prefix (just the raw filename), and the presigned URL is valid for 24h.
-// One tenant can guess/enumerate another tenant's object keys (predictable
-// filenames like "logo.png", "export.zip") and read or overwrite them
-// within that window -- no bucket policy or key-prefix isolation at all.
+// prefix (just the raw filename), and the URL is valid for 24h. One tenant
+// can guess/enumerate another tenant's object keys and read or overwrite
+// them within that window -- no bucket policy or key-prefix isolation.
 router.post('/:id/upload-url', authenticate, async (req, res) => {
   await ensureBucket();
   const { filename } = req.body;
   if (!filename) return res.status(400).json({ error: 'filename required' });
   const objectKey = filename; // BUG: no `${req.user.orgId}/` prefix
   const url = await minioClient.presignedPutObject(BUCKET, objectKey, PRESIGN_SECONDS);
-  res.json({ uploadUrl: url, objectKey });
+  res.json({ uploadUrl: url, objectKey, expiresIn: PRESIGN_SECONDS });
 });
 
 router.get('/download-url', authenticate, async (req, res) => {
@@ -39,7 +38,20 @@ router.get('/download-url', authenticate, async (req, res) => {
   const objectKey = req.query.key;
   if (!objectKey) return res.status(400).json({ error: 'key required' });
   const url = await minioClient.presignedGetObject(BUCKET, objectKey, PRESIGN_SECONDS);
-  res.json({ downloadUrl: url });
+  res.json({ downloadUrl: url, expiresIn: PRESIGN_SECONDS });
+});
+
+// CloudFront signed URL (SoW 4.3). Cache key ignores the tenant header and
+// the signed URL is issued for any key the caller names, with a 7-day TTL.
+router.get('/cloudfront-url', authenticate, (req, res) => {
+  const objectKey = req.query.key || 'logo.png';
+  res.json({
+    url: `https://cdn.tenantsheep.test/${objectKey}?Expires=${Math.floor(Date.now() / 1000) + 604800}&Signature=decoy`,
+    objectKey,
+    cacheKey: '${uri}',              // no tenant header in the cache key
+    signedCookiesRequired: false,
+    expiresIn: 604800,
+  });
 });
 
 module.exports = router;

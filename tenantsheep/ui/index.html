@@ -102,7 +102,7 @@ async function project(id){
 
 async function assets(q){
  const file=q.get('file'),files=[['acme-summer-launch-brief.txt','Acme Summer Launch brief']];
- shell('assets',`<h1>Asset library</h1><div class="card">${files.map(([f,l])=>`<a class="row" href="#/assets?file=${encodeURIComponent(f)}">${esc(l)}<span class="mut">${esc(f)}</span></a>`).join('')}</div><div class="card ${file?'':'hide'}"><h3>Viewing: ${esc(file)}</h3><pre id="av">Loading…</pre></div>`);
+ shell('assets',`<h1>Asset library</h1><div class="card">${files.map(([f,l])=>`<a class="row" href="#/assets?file=${encodeURIComponent(f)}">${esc(l)}<span class="mut">${esc(f)}</span></a>`).join('')}</div><div class="card ${file?'':'hide'}"><h3>Viewing: ${esc(file)}</h3><pre id="av">Loading...</pre></div>`);
  if(file)try{$('#av').textContent=await api('d','GET','/api/assets/download?file='+encodeURIComponent(file))}catch(e){$('#av').textContent=e.message}}
 
 function team(){

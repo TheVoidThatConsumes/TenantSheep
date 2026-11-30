@@ -1,0 +1,29 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OverPrivilegedSecretsRead",
+      "Effect": "Allow",
+      "Action": ["secretsmanager:GetSecretValue", "ssm:GetParameter", "ssm:DescribeParameters"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "WideObjectStore",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::tenantsheep-assets", "arn:aws:s3:::tenantsheep-assets/*"]
+    },
+    {
+      "Sid": "BrokerPublish",
+      "Effect": "Allow",
+      "Action": ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "EcrPushWildcard",
+      "Effect": "Allow",
+      "Action": ["ecr:GetAuthorizationToken", "ecr:BatchCheckLayerAvailability", "ecr:PutImage"],
+      "Resource": "*"
+    }
+  ]
+}

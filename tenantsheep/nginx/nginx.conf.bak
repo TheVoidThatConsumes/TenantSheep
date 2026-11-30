@@ -1,39 +1,43 @@
-# Deliberately not hardened against request smuggling. Nginx is proxying to
-# two backends that may disagree on how to parse an ambiguous
-# Content-Length/Transfer-Encoding pair -- nothing here strips or rejects
-# conflicting headers before forwarding. Treat this as a config-review target
-# primarily (spot what's missing); reliable live smuggling exploitation is
-# highly implementation/version-specific, which is exactly why PortSwigger's
-# dedicated request-smuggling labs are the better place to practice the
-# live-exploit mechanics. This config exists so you can compare "what should
-# a safe config do differently" against a real one.
-
+# HARDENED REFERENCE CONFIG - what the TenantSheep proxy *should* look like.
+# Kept next to the deliberately vulnerable nginx.conf so the drift is a
+# side-by-side review exercise (SoW sections 4.1/4.2, nginx review).
+#
+# Differences, all intentional:
+#   * Transfer-Encoding is cleared before forwarding -> no ambiguous CL/TE pair
+#   * client-supplied forwarded headers are discarded and rebuilt
+#   * no /internal/* passthrough, no /metadata/ proxy
+#   * internal service ports are never published to the edge
 worker_processes 1;
-
 events { worker_connections 1024; }
-
 http {
   server {
     listen 80;
-
     root /usr/share/nginx/html;
     index index.html;
 
-    location / {
-      try_files $uri $uri/ /index.html;
-    }
+    location / { try_files $uri $uri/ /index.html; }
 
     location /distro/ {
       proxy_pass http://secondary-api:4000/;
       proxy_http_version 1.1;
-      # Missing on purpose: proxy_set_header Transfer-Encoding "";
-      # A safe config strips/normalizes this before forwarding.
+      proxy_set_header Transfer-Encoding "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Forwarded-For $remote_addr;
+      proxy_set_header X-Real-IP $remote_addr;
     }
 
     location /create/ {
       proxy_pass http://core-api:8000/;
       proxy_http_version 1.1;
-      # Same omission as above.
+      proxy_set_header Transfer-Encoding "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Forwarded-For $remote_addr;
     }
+
+    # Everything else is denied at the edge.
+    location /internal/ { return 403; }
+    location /metadata/ { return 403; }
   }
 }

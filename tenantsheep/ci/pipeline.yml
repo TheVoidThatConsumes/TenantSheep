@@ -1,0 +1,30 @@
+# Deliberately insecure CI/CD definition, committed to the lab repo.
+# SoW 4.7 asks whether secrets are committed to source or exposed in build
+# logs/artifacts. They are, in three different ways here.
+name: tenantsheep-build
+on: [push]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 1. Long-lived AWS keys are build arguments, baked into the image.
+      - name: Build image
+        run: |
+          docker build \
+            --build-arg AWS_ACCESS_KEY_ID=${{ secrets.AWS_ACCESS_KEY_ID }} \
+            --build-arg AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }} \
+            -t tenantsheep/distribute:latest ./secondary-api
+
+      # 2. The whole environment is printed into the build log.
+      - name: Debug environment
+        run: env | sort
+
+      # 3. A credentials file is copied into the final image layer.
+      - name: Package artifact
+        run: cp credentials secondary-api/credentials && echo "artifact ready"
+
+      - name: Push (no scan, no digest pinning)
+        run: docker push tenantsheep/distribute:latest

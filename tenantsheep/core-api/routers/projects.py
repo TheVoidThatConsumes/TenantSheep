@@ -7,6 +7,7 @@ from auth import get_current_operator
 from schemas import ProjectCreate
 from cache import get_cached_project_list, set_cached_project_list
 from tasks import export_project
+from audit import log_event
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -28,8 +29,9 @@ def list_projects(current: Operator = Depends(get_current_operator), db: Session
 # Try: q = x' OR org_id != {your_org_id} --
 @router.get("/search")
 def search_projects(q: str, current: Operator = Depends(get_current_operator), db: Session = Depends(get_db)):
-    sql = f"SELECT id, name, org_id, status FROM projects WHERE org_id = {current.org_id} AND name LIKE '%{q}%'"
+    sql = f"SELECT id, name, description, org_id, status, stage FROM projects WHERE org_id = {current.org_id} AND name LIKE '%{q}%'"
     rows = db.execute(text(sql)).fetchall()
+    log_event(db, current.org_id, current.email, "project.search", q)
     return [dict(r._mapping) for r in rows]
 
 
@@ -40,7 +42,10 @@ def get_project_raw(project_id: int, db: Session = Depends(get_db)):
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(404, "not found")
-    return {"id": project.id, "name": project.name, "org_id": project.org_id, "status": project.status}
+    return {
+        "id": project.id, "name": project.name, "description": project.description,
+        "org_id": project.org_id, "status": project.status, "stage": project.stage,
+    }
 
 
 @router.post("/")
@@ -49,6 +54,7 @@ def create_project(body: ProjectCreate, current: Operator = Depends(get_current_
     db.add(project)
     db.commit()
     db.refresh(project)
+    log_event(db, current.org_id, current.email, "project.create", project.id)
     return {"id": project.id, "name": project.name}
 
 
@@ -62,7 +68,26 @@ def update_project(project_id: int, body: dict, current: Operator = Depends(get_
     for key, value in body.items():
         setattr(project, key, value)
     db.commit()
-    return {"id": project.id, "name": project.name, "org_id": project.org_id, "status": project.status}
+    log_event(db, current.org_id, current.email, "project.update", body)
+    return {
+        "id": project.id, "name": project.name, "org_id": project.org_id,
+        "status": project.status, "stage": project.stage,
+    }
+
+
+# SoW 4.5: BOLA on a delete endpoint. Unlike the PUT above, this one has no
+# tenant predicate at all -- any authenticated operator can delete any org's
+# project by id.
+@router.delete("/{project_id}")
+def delete_project(project_id: int, current: Operator = Depends(get_current_operator), db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(404, "not found")
+    victim_org = project.org_id
+    db.delete(project)
+    db.commit()
+    log_event(db, victim_org, current.email, "project.delete", project_id)
+    return {"deleted": project_id, "victim_org_id": victim_org}
 
 
 @router.post("/{project_id}/export")

@@ -58,12 +58,40 @@ const EP=[
 {g:'distro',n:'Team invite',m:'POST',p:'/api/team/invite',f:[{k:'inviteeEmail',in:'body',d:'new@acme.test'},{k:'inviterName',in:'body',d:'Alice'}]},
 {g:'distro',n:'Upload URL',m:'POST',p:'/api/storage/:id/upload-url',f:[{k:'id',in:'path',d:'1'},{k:'filename',in:'body',d:'logo.png'}]},
 {g:'distro',n:'Download URL',m:'GET',p:'/api/storage/download-url',f:[{k:'key',in:'query',d:'logo.png'}]},
+{g:'distro',n:'CloudFront signed URL',m:'GET',p:'/api/storage/cloudfront-url',f:[{k:'key',in:'query',d:'logo.png'}]},
+{g:'distro',n:'Legacy login (NoSQLi)',m:'POST',p:'/api/auth/login-legacy',auth:false,f:[{k:'json',in:'json',d:'{"email":{"$ne":null},"password":{"$ne":null}}'}]},
+{g:'distro',n:'Logout (no revoke)',m:'POST',p:'/api/auth/logout',f:[]},
+{g:'distro',n:'Deployment posture',m:'GET',p:'/api/public/deployment',auth:false,f:[]},
+{g:'distro',n:'ECR posture',m:'GET',p:'/api/public/ecr',auth:false,f:[]},
+{g:'distro',n:'JWKS (RS256 public key)',m:'GET',p:'/api/public/jwks',auth:false,f:[]},
+{g:'distro',n:'Internal config (env)',m:'GET',p:'/api/internal/config',f:[]},
+{g:'distro',n:'Assets debug env',m:'GET',p:'/api/assets/debug-env',auth:false,f:[]},
+{g:'distro',n:'Audit logs (all orgs)',m:'GET',p:'/api/audit/logs',f:[]},
+{g:'distro',n:'Backup export',m:'GET',p:'/api/backup/export',f:[{k:'all',in:'query',d:'true'}]},
+{g:'distro',n:'Backup import',m:'POST',p:'/api/backup/import',f:[{k:'json',in:'json',d:'[{"name":"planted","orgId":"<other-org-id>"}]'}]},
+{g:'distro',n:'SSRF fetch (IMDS)',m:'POST',p:'/api/tools/fetch',f:[{k:'json',in:'json',d:'{"url":"http://metadata-decoy:1338/latest/meta-data/iam/security-credentials/"}'}]},
+{g:'distro',n:'Delete campaign (IDOR)',m:'DELETE',p:'/api/campaigns/:id',f:[{k:'id',in:'path',d:'1'}]},
+{g:'distro',n:'Admin campaigns (forged role)',m:'GET',p:'/api/campaigns/admin/all',f:[]},
 {g:'create',n:'List projects',m:'GET',p:'/api/projects/',f:[]},
 {g:'create',n:'Search projects',m:'GET',p:'/api/projects/search',f:[{k:'q',in:'query',d:'Acme'}]},
 {g:'create',n:'Create project',m:'POST',p:'/api/projects/',f:[{k:'name',in:'body',d:'New project'}]},
 {g:'create',n:'Project raw (no auth)',m:'GET',p:'/api/projects/:id/raw',auth:false,f:[{k:'id',in:'path',d:'1'}]},
 {g:'create',n:'Update project',m:'PUT',p:'/api/projects/:id',f:[{k:'id',in:'path',d:'1'},{k:'json',in:'json',d:'{"status":"active"}'}]},
 {g:'create',n:'Export project',m:'POST',p:'/api/projects/:id/export',f:[{k:'id',in:'path',d:'1'}]},
+{g:'create',n:'Delete project (IDOR)',m:'DELETE',p:'/api/projects/:id',f:[{k:'id',in:'path',d:'1'}]},
+{g:'create',n:'Legacy login (SQLi)',m:'POST',p:'/api/auth/login-legacy',auth:false,f:[{k:'email',in:'body',d:'bob@borealis.test'}]},
+{g:'create',n:'Logout (no revoke)',m:'POST',p:'/api/auth/logout',f:[]},
+{g:'create',n:'JWKS (RS256 public key)',m:'GET',p:'/api/auth/jwks',auth:false,f:[]},
+{g:'create',n:'Legacy preview (alg none)',m:'GET',p:'/api/projects/legacy/:id/preview',f:[{k:'id',in:'path',d:'1'}]},
+{g:'create',n:'Admin export (forged role)',m:'GET',p:'/api/admin/export',f:[]},
+{g:'create',n:'Audit logs (all orgs)',m:'GET',p:'/api/audit/logs',f:[]},
+{g:'create',n:'Backup export',m:'GET',p:'/api/backup/export',f:[{k:'all',in:'query',d:'true'}]},
+{g:'create',n:'Backup import',m:'POST',p:'/api/backup/import',f:[{k:'json',in:'json',d:'[{"name":"planted","org_id":2}]'}]},
+{g:'create',n:'Backup file read (traversal)',m:'GET',p:'/api/backup/file',f:[{k:'name',in:'query',d:'.env'}]},
+{g:'create',n:'Debug env',m:'GET',p:'/debug/env',auth:false,f:[]},
+{g:'create',n:'Debug config',m:'GET',p:'/debug/config',auth:false,f:[]},
+{g:'create',n:'Debug file read',m:'GET',p:'/debug/file',auth:false,f:[{k:'path',in:'query',d:'.env'}]},
+{g:'create',n:'Submit task directly',m:'POST',p:'/internal/tasks/submit',auth:false,f:[{k:'json',in:'json',d:'{"task":"export_project","args":[1,999]}'}]},
 {g:'raw',n:'Raw request',raw:true}
 ];
 const tok={distro:sessionStorage.td||'',create:sessionStorage.tc||''};
@@ -110,7 +138,7 @@ function renderForm(){
    req(v('m'),v('path'),b||undefined,v('svc'),!!v('svc'))};return}
  const needs=e.auth===false?'No auth required':'Sends Bearer token for '+e.g;
  f.innerHTML=`<h2>${e.n}</h2><div class="mut"><code>${e.m} ${BASE[e.g]}${e.p}</code> &middot; ${needs}</div>`+
-  e.f.map(x=>field(x.k,x.k+(x.h?' — '+x.h:''),0,x.in==='json')).join('')+`<p><button class="p" id="go">Send</button></p>`;
+  e.f.map(x=>field(x.k,x.k+(x.h?' - '+x.h:''),0,x.in==='json')).join('')+`<p><button class="p" id="go">Send</button></p>`;
  e.f.forEach(x=>f.querySelector(`[data-k="${x.k}"]`).value=x.d||'');
  f.querySelector('#go').onclick=()=>{
   let path=e.p,q=[],body={},raw;

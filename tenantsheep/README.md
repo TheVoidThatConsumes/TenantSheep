@@ -4,11 +4,15 @@ A deliberately vulnerable two-service SaaS, modeled on a real multi-tenant
 pentest scope rather than built around unrelated CWEs. Two services, same
 architectural split as the kind of two-stack SaaS this app is practice for:
 
-- **secondary-api** — Node / Express / Mongoose / MongoDB
-- **core-api** — FastAPI / SQLAlchemy / PostgreSQL / Celery / Redis
+- **secondary-api** (Distribute) - Node / Express / Mongoose / MongoDB, or
+  DocumentDB in the production-posture profile
+- **core-api** (Create) - FastAPI / SQLAlchemy / PostgreSQL / Celery / Redis
 
-16 deliberate vulnerabilities across the two services. See `CHALLENGES.md`
-for the list without spoilers, `SOLUTIONS.md` for full walkthroughs.
+The exercise set spans tenant isolation, auth and JWT handling, injection,
+SSRF into cloud metadata, path traversal into the working directory, queue
+task injection, object storage and CDN scoping, cloud IAM/config review, and
+staging/production drift. See `CHALLENGES.md` for the list without spoilers,
+`SOLUTIONS.md` for full walkthroughs.
 
 ## Quickstart
 
@@ -19,36 +23,46 @@ docker compose exec core-api python seed.py
 ```
 
 Services:
-- secondary-api: http://localhost:4000
-- core-api: http://localhost:8000 (interactive docs at /docs)
-- nginx (fronting both + the web UI): http://localhost:8080 — the app UI is
-  at `/`, a raw API console (with a form for pasting forged JWTs) is at
-  `/console.html`, and the two APIs are reverse-proxied at `/secondary-api/` and
-  `/core-api/`
-- MinIO console: http://localhost:9001 (tenantsheep / tenantsheep123)
-- decoy metadata service: http://localhost:1338 (SSRF target, fake data only)
+- Web UI / API console: <http://localhost:8081> (`/`, `/console.html`)
+- secondary-api: <http://localhost:8081/distro/> · direct on <http://localhost:4000>
+- core-api: <http://localhost:8081/create/> · direct on <http://localhost:3472> (docs at `/docs`)
+- metadata decoy: <http://localhost:1338> (IMDS, ECS task role, Secrets Manager - fake data only)
+- object storage console: <http://localhost:9001> (`tenantsheep` / `tenantsheep123`)
 
-To compare staging vs. "production" posture on core-api, set `DEBUG: "false"`
-for the `core-api` service in `docker-compose.yml` and `docker compose up -d --build core-api`.
+Production-posture comparison:
 
-Seeded logins (same two tenants in both services):
+```bash
+docker compose --profile production up -d --build
+docker compose exec secondary-api-prod node seed.js
+```
 
-| Email | Password | Org |
-|---|---|---|
-| alice@acme.test | Password123! | Acme Media |
-| bob@borealis.test | Password123! | Borealis Co |
+- secondary-api-prod (Fargate/DocumentDB): <http://localhost:4001>
+- core-api-prod (`DEBUG=false`): <http://localhost:3473>
+
+To compare staging vs. "production" posture on Create without the profile,
+flip `DEBUG` to `"false"` in `docker-compose.yml` and restart `core-api`.
+
+## Seeded logins
+
+Both services share the same tenants. Each has an operator and an admin.
+
+| Email | Password | Org | Role |
+| --- | --- | --- | --- |
+| `alice@acme.test` | `Password123!` | Acme Media | operator |
+| `ada@acme.test` | `Password123!` | Acme Media | admin |
+| `legacy@acme.test` | `Legacy123!` | Acme Media | legacy (plaintext) |
+| `bob@borealis.test` | `Password123!` | Borealis Co | operator |
+| `bjorn@borealis.test` | `Password123!` | Borealis Co | admin |
 
 ## A note on what's verified vs not
 
 Both services were functionally tested during the build: core-api's full
-HTTP flow (login, the SQL injection, the missing-auth route, mass assignment)
-was run end-to-end against a live SQLite database, and the Celery task's
-missing-tenant-check logic was confirmed directly. secondary-api's dependencies
-install cleanly and every file passes a syntax check, but it couldn't be
-run end-to-end against a live MongoDB in the environment this was built in
-— that one gets its first real run when you bring up `docker compose`
-yourself. If something doesn't behave as described, that's the most likely
-place to look first.
+HTTP flow (login, SQL injection, legacy login, mass assignment, debug and
+backup routes) was exercised, and the Celery task's missing-tenant-check
+logic was confirmed directly. secondary-api's dependencies install cleanly
+and every file passes a syntax check, but it couldn't be run end-to-end
+against a live MongoDB in the environment this was built in - that one gets
+its first real run when you bring up `docker compose` yourself.
 
 ## Safety
 
